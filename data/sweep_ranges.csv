@@ -1,0 +1,40 @@
+﻿venn_region,factor,unit,min,max,step,scale,basis,basis_type
+Performance,Range (accel),g,2,16,2/4/8/16 (discrete),discrete,Derived peak ~16 g: 10 mm amplitude at 20 Hz -> x*w^2 = 0.01*125.7^2 = 158 m/s2 = 16 g; MDPI reports >20 mm at 1200 rpm; MEMS parts offer 2-16 g,DERIVED+CAND
+Performance,Range (displacement),mm,1.5,30,1.5/5/10/20/30 (discrete),discrete,+/-1.5 mm low-speed detection window and >20 mm at 1200 rpm (MDPI); 20-40 mm tub-housing space (Unizar),APP
+Performance,Range (speed),rpm,100,1400,100,linear,"Startup ramp to 400 rpm, rigid-body resonance 100-300 rpm (Unizar); 250 rpm peak, 1200 rpm full spin (MDPI); 1400 upper bound = ASSUMPTION for modern machines",APP+AS
+Performance,Sensitivity (accel analog),mV/g,10,1000,10/100/1000 (decades),log,IEPE classes 100 and 1000 mV/g in candidates; MEMS digital 256-16384 LSB/g,CAND
+Performance,Sensitivity (accel digital),LSB/g,256,16384,x2 steps,log,ADXL345 256 LSB/g (+/-2 g) to MPU-6050 16384 LSB/g,CAND
+Performance,Resolution 1-sigma @50 Hz (accel),mg,0.5,3,0.5,linear,"IIS3DWB 0.53 mg, MPU-6050 2.83 mg, ADXL345 ~2.9 mg (derived at 50 Hz BW)",DERIVED+CAND
+Performance,LOD = 3 sigma (accel),mg,1.6,9,=3 x resolution,linear,Derived from resolution row,DERIVED
+Performance,LOQ = 10 sigma (accel),mg,5,30,=10 x resolution,linear,Derived from resolution row,DERIVED
+Performance,Resolution (displacement),mm,0.1,2,0.1/0.25/0.5/1/2 (discrete),log,ToF step 1 mm vs +/-1.5 mm detection window; need <= 1/10 of window = 0.15 mm for tight case,DERIVED+CAND
+Performance,Noise density (accel),ug/rtHz,75,400,75/150/290/400 (discrete),log,"IIS3DWB 75, ADXL345 ~290, MPU-6050 400 (datasheets)",CAND
+Performance,"Accuracy after calibration (accel, RMS)",% of reading,1,10,1,linear,"Offset/sensitivity tolerances differ per part; ranking is a sweep target, not a datasheet value",AS
+Performance,Accuracy (displacement),% FS,0.1,5,0.1/0.25/0.5/1/3/5 (discrete),log,"LVDT/pot ~0.05-0.5%, ToF ~3% (class values)",CAND
+Performance,Bandwidth (accel),Hz,50,500,50,linear,Harmonics: 5th of 20 Hz spin = 100 Hz; resonance 1-5 Hz; upper 500 Hz for tub-structure content,DERIVED+AS
+Performance,Bandwidth/sample rate (displacement),Hz,5,100,5/10/30/50/100 (discrete),log,ToF ~30 Hz limit (20-200 ms budget); Nyquist for 20 Hz spin needs >40 Hz,DERIVED+CAND
+Performance,Sample rate (speed pulses),Hz,50,5000,50/100/500/1000/5000 (discrete),log,"Pulses/rev x 23 Hz max shaft rate (1400 rpm); e.g., 60 pulses -> ~1.4 kHz",DERIVED
+Environment & reliability,Temperature range (sensor location),C,-20,85,5,linear,MEMS parts -40..+85; ToF -20..+70; cabinet near motor/heater up to ~85 C is an ASSUMPTION,CAND+AS
+Environment & reliability,Humidity / ingress,IP code,20,67,IP20/IP44/IP54/IP65/IP67 (discrete),discrete,Bare modules IP20-equivalent; inductive/capacitive switches IP67,CAND
+Environment & reliability,Relative humidity,%RH,30,100,10,linear,Washer cabinet incl. condensation: ASSUMPTION,AS
+Environment & reliability,Shock survival,g,100,10000,100/500/1000/5000/10000 (discrete),log,"MEMS survive 10,000 g unpowered; transport/drop level is ASSUMPTION",CAND+AS
+Environment & reliability,EMI immunity (motor/inverter),V/m or dB,n/s,n/s,n/s,n/s,No retrieved EMI figure; set per IEC 61000-4-3 test level chosen by Beko (n/s),n/s
+Environment & reliability,Lifetime,years,5,15,1,linear,Typical washer life ~10 yr: ASSUMPTION,AS
+Environment & reliability,Lifetime,wash cycles,2000,10000,1000,linear,~5 cycles/week x 10 yr = 2600; upper bound for heavy use: ASSUMPTION,AS
+Integration & cost,Interface,protocol,n/s,n/s,I2C / SPI / analog / IEPE / digital pulse / switch,categorical,Types seen across candidates,CAND
+Integration & cost,Supply voltage,V,2.0,30,2.0/3.3/5/12/24/30 (discrete),discrete,"MEMS 2-3.6 V, switches 6-36 V, IEPE 18-30 V",CAND
+Integration & cost,Supply current,mA,0.04,70,0.04/1/4/19/70 (discrete),log,"ADXL345 ~0.04, IIS3DWB ~1.1, MPU ~3.9, VL53L0X ~19, encoder ~70 (class)",CAND
+Integration & cost,Unit cost (sensor only),USD,1,500,1/5/10/25/50/150/450 (discrete),log,Retrieved: IEPE $134.60-154 and $442-529; IIS3DWB ~$30-45; MEMS modules not retained -> sweep 1-500,CAND
+Integration & cost,Target BOM budget (center of Venn),USD,1,15,1,linear,Mass-market appliance sensor budget: ASSUMPTION,AS
+Integration & cost,Supply/availability,lead time wks,1,12,1,linear,Egypt vs China channel: stock unverified,AS
+Stability (Perf x Env),Drift over temperature (offset),mg/C,0.1,1.0,0.1,linear,ADXL345 +/-0.4 to +/-0.8 mg/C; MPU ~35 mg/125 C = 0.28 mg/C (derived),DERIVED+CAND
+Stability (Perf x Env),Sensitivity drift,%/C,0.005,0.05,0.005,linear,IIS3DWB ~0.01 %/C; others n/s,CAND
+Stability (Perf x Env),Field accuracy degradation (aging),% per year,0,2,0.25,linear,No retrieved aging figure,AS
+Calibration (Perf x Integration),Per-unit tuning,points,0,6,0/1/2/6 (discrete),discrete,"0 factory-trim, 1 offset, 2 end-points, 6 six-position tilt",CAND
+Calibration (Perf x Integration),Test time per unit,s,0,120,10,linear,End-of-line time budget: ASSUMPTION,AS
+Packaging (Env x Integration),Sealing / IP,IP code,20,67,IP20/IP54/IP65/IP67,discrete,As above,CAND
+Packaging (Env x Integration),Mounting stiffness / first mounting resonance,Hz,500,5000,500/1000/2000/5000 (discrete),log,Must exceed accel BW upper bound (500 Hz) by ~3-5x for flat response: derived rule of thumb,DERIVED
+Packaging (Env x Integration),Mounting stress (mounting torque / adhesive),relative,0,1,0.25,linear,Qualitative sweep for offset shift,AS
+Center: meets spec at target cost,Pass criterion,score,0,1,binary pass/fail per constraint,binary,Pass if resolution<=target AND BW>=target AND temp/IP OK AND cost<=BOM,DERIVED
+Gate,Measurand fit,class,n/s,n/s,accel / displacement / speed,categorical,Switch-type proximity sensors fail analog amplitude requirement,CAND
+Gate,Standards / certification,class,n/s,n/s,CE-RoHS / IEC 60335 / EMC,categorical,n/s per part,n/s
