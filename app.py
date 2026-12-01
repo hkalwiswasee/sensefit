@@ -13,6 +13,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import sensor_plots
+
 # ---------------------------------------------------------------- palette
 SLATE = "#404E4D"   # dark slate green  - headings, dark panels
 MAUVE = "#63595C"   # taupe             - fail / muted text
@@ -90,6 +92,22 @@ def load_data():
 
 
 SPECS, RAW, SWEEP = load_data()
+
+# ---- per-sensor plot data (added): plot colours follow the site palette
+sensor_plots.C.update(data=DUSK, fit=TEAL, band="rgba(98,190,193,0.22)", ok=SLATE, grey=MAUVE)
+
+
+@st.cache_data
+def load_plot_params():
+    return sensor_plots.load_params(DATA / "sensor_plot_parameters.csv")
+
+
+PLOT_PARAMS = load_plot_params()
+PLOT_LABELS = {
+    "A_kpis": "KPIs", "B_calibration": "Calibration", "C_residuals": "Residuals", "D_sd": "SD per level",
+    "E_stats": "Statistics", "F_temp": "Temperature drift", "X_freq": "Frequency response",
+    "X_rate": "Noise vs rate", "X_hyst": "Hysteresis", "X_rpm": "Max rpm", "all": "Plots",
+}
 
 ROLES = {
     "Vibration": "Amplitude, frequency and decay of the tub (accelerometers)",
@@ -405,6 +423,42 @@ with tab_sel:
                 more = f" (+{len(rej)-6} more)" if len(rej) > 6 else ""
                 st.markdown(f'<div class="sf-rej">{len(rej)} rejected. {html.escape(why)}{more}</div>', unsafe_allow_html=True)
             st.write("")
+
+        # ---------------------------------------------------- sensor characteristic plots (added)
+        st.markdown("#### Sensor characteristic plots")
+        st.caption("Pick a sensor to see its calibration, noise, statistics and drift plots, simulated from datasheet values.")
+        plot_pool = [d for d in rows if d["id"] in PLOT_PARAMS.index]
+        if plot_pool:
+            plot_mark = {"pass": "✅", "unverified": "🟦", "fail": "✖"}
+            plot_pick = st.selectbox(
+                "Sensor",
+                [d["id"] for d in plot_pool],
+                format_func=lambda i: next(f'{plot_mark[d["status"]]} {d["role"]} · {d["model"]}' for d in plot_pool if d["id"] == i),
+                index=next((k for k, d in enumerate(plot_pool) if top_primary and d["id"] == top_primary["id"]), 0),
+                key="plot_sensor",
+            )
+            prow = PLOT_PARAMS.loc[plot_pick]
+            p_bw = T.get("bw_acc") if str(prow["family"]).startswith("accel") else None
+            p_figs = sensor_plots.all_plots(prow, bw=p_bw)
+            if "X_rpm" in p_figs:
+                p_figs["X_rpm"] = sensor_plots.plot_encoder_rpm(prow, spin_rpm=spin)
+            st.markdown(
+                f'<div class="sf-note">Data status: <b>{html.escape(str(prow["status"]))}</b> · Source: {html.escape(str(prow["source_doc"]))}</div>',
+                unsafe_allow_html=True,
+            )
+            if p_bw:
+                st.markdown(f'<div class="sf-note">Noise figures use your bandwidth target of {p_bw} Hz.</div>', unsafe_allow_html=True)
+            p_names = list(p_figs)
+            for p_tab, p_name in zip(st.tabs([PLOT_LABELS.get(n, n) for n in p_names]), p_names):
+                with p_tab:
+                    p_fig = p_figs[p_name]
+                    p_fig.update_layout(font=dict(family="Inter", color=INK), paper_bgcolor="#FFFFFF")
+                    st.plotly_chart(p_fig, width="stretch", key=f"plot_{plot_pick}_{p_name}")
+            with st.expander("Datasheet notes for this sensor"):
+                st.write(str(prow["notes"]))
+        else:
+            st.caption("Select a sensor role to see plots.")
+        st.write("")
         st.info("Open the **2 · Report** tab for the comparison, commercial study and recommendation.", icon="📄")
 
     with hero_slot.container():
