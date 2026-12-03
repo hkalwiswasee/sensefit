@@ -133,8 +133,9 @@ def fig_band_error(fn, zeta, model):
     fig = make_subplots(specs=[[{"secondary_y": True}]])
     fig.add_trace(go.Scatter(x=f, y=(np.abs(h) - 1) * 100, name="amplitude error (%)", line=dict(color=COL["main"], width=2.5)), secondary_y=False)
     fig.add_trace(go.Scatter(x=f, y=np.degrees(np.angle(h)), name="phase lag (deg)", line=dict(color=COL["acc"], width=2.5, dash="dash")), secondary_y=True)
-    for fx, lab in ((20, "20 Hz spin (1200 rpm)"), (100, "5th harmonic")):
-        fig.add_vline(x=fx, line_dash="dot", line_color=COL["dark"], annotation_text=lab, annotation_font_size=10)
+    for fx, lab, pos in ((20, "20 Hz spin", "top right"), (100, "100 Hz · 5th harmonic", "bottom right")):
+        fig.add_vline(x=fx, line_dash="dot", line_color=COL["dark"], annotation_text=lab, annotation_font_size=10,
+                      annotation_position=pos)
     fig.update_xaxes(title_text="Frequency (Hz)")
     fig.update_yaxes(title_text="Amplitude error (%)", secondary_y=False)
     fig.update_yaxes(title_text="Phase (deg)", secondary_y=True)

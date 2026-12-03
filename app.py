@@ -50,12 +50,18 @@ h1, h2, h3 {{ color: {SLATE}; letter-spacing: -0.02em; }}
 .sf-step .n {{ color:#2E8A8D; font-weight:700; font-size:.85rem; }}
 .sf-step .t {{ color:{SLATE}; font-weight:700; font-size:1.05rem; margin:.2rem 0; }}
 .sf-step .d {{ color:{MAUVE}; font-size:.9rem; }}
-.sf-rank {{ background:#fff; border:1px solid #E1E6E6; border-radius:14px; padding:14px 18px; margin-bottom:10px; display:flex; align-items:center; gap:12px; }}
-.sf-rank.top {{ border:2px solid {TEAL}; }}
-.sf-rank .r {{ color:{DUSK}; font-size:.78rem; font-weight:600; }}
-.sf-rank .m {{ color:{INK}; font-size:1.2rem; font-weight:700; }}
-.sf-rank .s {{ color:{MAUVE}; font-size:.85rem; }}
-.sf-rank .sc {{ margin-left:auto; text-align:right; }}
+.sf-rank {{ background:#fff; border:1px solid #E1E6E6; border-radius:14px; padding:14px 18px; margin-bottom:10px; }}
+.sf-rank.top {{ border:2px solid {TEAL}; box-shadow: 0 2px 10px rgba(98,190,193,.18); }}
+.sf-rank .r {{ color:{DUSK}; font-size:.75rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }}
+.sf-rank .m {{ color:{INK}; font-size:1.15rem; font-weight:700; margin:2px 0; }}
+.sf-rank .s {{ color:{MAUVE}; font-size:.84rem; }}
+.sf-rank .sc {{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }}
+.sf-sec {{ color:{SLATE}; font-weight:700; font-size:1.12rem; margin-bottom:10px; }}
+details.sf-rej {{ background:#fff; }}
+details.sf-rej summary {{ cursor:pointer; font-weight:600; color:{DUSK}; }}
+details.sf-rej ul {{ margin:8px 0 0 0; padding-left:18px; }}
+details.sf-rej li {{ margin-bottom:4px; }}
+h2 {{ margin-top: .6rem; }}
 .badge {{ display:inline-block; padding:4px 10px; border-radius:8px; font-size:.8rem; font-weight:600; white-space:nowrap; }}
 .b-pass {{ background:#E3F4F4; color:#22686A; }}
 .b-warn {{ background:#E8E9F0; color:{DUSK}; }}
@@ -213,76 +219,88 @@ with tab_sel:
 
     st.write("")
     st.markdown("## Configurator")
-    st.caption("Set your limits on the left. The shortlist on the right updates live. Slider bounds come from the sweep-range table.")
+    st.caption("Work top to bottom: define the application, sweep your limits, read the shortlist, then inspect any sensor in depth. "
+               "Slider bounds come from the sweep-range table.")
 
-    left, right = st.columns([1.05, 1], gap="large")
-    with left:
-        with st.container(border=True):
-            st.markdown("**Define the application**")
-            c1, c2 = st.columns(2)
-            machine = c1.selectbox("BEKO machine class", list(MACHINES), index=1)
-            spin = MACHINES[machine]
-            roles = c2.multiselect("Sensor roles", list(ROLES), default=["Vibration", "Displacement", "Speed"])
-            if not roles:
-                st.warning("Select at least one sensor role.")
-                roles = ["Vibration"]
-            primary = st.radio("Primary role for the report", roles, horizontal=True)
+    # ---- 1 · application (full width)
+    with st.container(border=True):
+        st.markdown('<div class="sf-sec">1 · Define the application</div>', unsafe_allow_html=True)
+        a1, a2, a3 = st.columns([1, 1.5, 1.2], gap="large")
+        machine = a1.selectbox("BEKO machine class", list(MACHINES), index=1)
+        spin = MACHINES[machine]
+        roles = a2.multiselect("Sensor roles", list(ROLES), default=["Vibration", "Displacement", "Speed"])
+        if not roles:
+            a2.warning("Select at least one sensor role.")
+            roles = ["Vibration"]
+        primary = a3.radio("Primary role for the report", roles, horizontal=True)
+        b1, b2, b3 = st.columns([1, 1.5, 1.2], gap="large")
+        channels = b1.multiselect("Market channels", ["Egypt", "China", "Import"], default=["Egypt", "China", "Import"])
+        ns_policy = b2.radio(
+            "Fields reported as n/s (not specified)",
+            ["Keep, flag as unverified", "Reject the sensor"],
+            horizontal=True,
+            help="Many market listings don't publish every spec. Keep them as unverified candidates, or reject them.",
+        )
+        b3.write("")
+        excl_lab = b3.toggle("Exclude lab-rig-only parts", value=True, help="Piezo IEPE, LVDT, potentiometer and encoder")
 
-            ns_policy = st.radio(
-                "Fields reported as n/s (not specified)",
-                ["Keep, flag as unverified", "Reject the sensor"],
-                horizontal=True,
-                help="Many market listings don't publish every spec. Keep them as unverified candidates, or reject them.",
-            )
-            excl_lab = st.toggle("Exclude lab-rig-only parts (piezo IEPE, LVDT, potentiometer, encoder)", value=True)
-            channels = st.multiselect("Market channels", ["Egypt", "China", "Import"], default=["Egypt", "China", "Import"])
-
-            # -- performance by role
-            T = {}
-            if "Vibration" in roles:
-                st.markdown("---\n**Vibration · accelerometer**")
-                amp = st.slider("Tub amplitude used to derive peak acceleration (mm)", 1.0, 20.0, 10.0, 0.5)
+    st.write("")
+    # ---- 2 · limits (full width, tabbed)
+    with st.container(border=True):
+        st.markdown('<div class="sf-sec">2 · Sweep your limits</div>', unsafe_allow_html=True)
+        T = {}
+        lim_tabs = st.tabs([f"{r}" for r in roles] + ["Environment & cost", "Factors & weights"])
+        lt = dict(zip(roles + ["env", "fac"], lim_tabs))
+        if "Vibration" in roles:
+            with lt["Vibration"]:
+                v1, v2, v3 = st.columns(3, gap="large")
+                amp = v1.slider("Tub amplitude for peak-g estimate (mm)", 1.0, 20.0, 10.0, 0.5)
                 f_spin = spin / 60
                 a_pk = (amp / 1000) * (2 * math.pi * f_spin) ** 2 / 9.81
-                st.markdown(f'<div class="sf-note">Derived peak at {spin} rpm ({f_spin:.1f} Hz): x·ω² = <b>{a_pk:.1f} g</b>. Pick a range with headroom.</div>', unsafe_allow_html=True)
-                T["range_g"] = st.select_slider("Range ≥ (±g)", [2, 4, 8, 16], value=16)
-                T["lod"] = st.slider("Resolution, LOD = 3σ ≤ (mg)", 1.6, 9.0, 9.0, 0.1)
-                T["noise"] = st.select_slider("Noise density ≤ (µg/√Hz)", [75, 150, 290, 400], value=400)
-                T["bw_acc"] = st.slider("Bandwidth ≥ (Hz)", 50, 500, 100, 50, help=f"5th harmonic of {f_spin:.0f} Hz spin = {5*f_spin:.0f} Hz")
-                T["drift"] = st.slider("Offset drift over temperature ≤ (mg/°C)", 0.1, 1.0, 0.5, 0.1)
-            if "Displacement" in roles:
-                st.markdown("---\n**Displacement · tub excursion**")
-                T["range_mm"] = st.select_slider("Range ≥ (mm)", [1.5, 5, 10, 20, 30], value=20)
-                T["res_mm"] = st.select_slider("Resolution ≤ (mm)", [0.1, 0.25, 0.5, 1, 2], value=1)
-                T["acc_pct"] = st.select_slider("Accuracy ≤ (% FS)", [0.1, 0.25, 0.5, 1, 3, 5], value=5)
-                T["bw_disp"] = st.select_slider("Sample rate ≥ (Hz)", [5, 10, 30, 50, 100], value=30)
-                T["analog"] = 1 if st.checkbox("Must measure amplitude (reject binary switches)", value=True) else 0
-            if "Speed" in roles:
-                st.markdown("---\n**Speed · drum reference**")
-                ppr = st.select_slider("Pulses per revolution", [1, 2, 4, 8, 16, 32, 60], value=4)
+                v1.markdown(f'<div class="sf-note">Derived peak at {spin} rpm ({f_spin:.1f} Hz): x·ω² = <b>{a_pk:.1f} g</b>. Pick a range with headroom.</div>', unsafe_allow_html=True)
+                T["range_g"] = v2.select_slider("Range ≥ (±g)", [2, 4, 8, 16], value=16)
+                T["lod"] = v2.slider("Resolution, LOD = 3σ ≤ (mg)", 1.6, 9.0, 9.0, 0.1)
+                T["noise"] = v3.select_slider("Noise density ≤ (µg/√Hz)", [75, 150, 290, 400], value=400)
+                T["bw_acc"] = v3.slider("Bandwidth ≥ (Hz)", 50, 500, 100, 50, help=f"5th harmonic of {f_spin:.0f} Hz spin = {5*f_spin:.0f} Hz")
+                T["drift"] = v1.slider("Offset drift over temperature ≤ (mg/°C)", 0.1, 1.0, 0.5, 0.1)
+        if "Displacement" in roles:
+            with lt["Displacement"]:
+                d1, d2, d3 = st.columns(3, gap="large")
+                T["range_mm"] = d1.select_slider("Range ≥ (mm)", [1.5, 5, 10, 20, 30], value=20)
+                T["res_mm"] = d1.select_slider("Resolution ≤ (mm)", [0.1, 0.25, 0.5, 1, 2], value=1)
+                T["acc_pct"] = d2.select_slider("Accuracy ≤ (% FS)", [0.1, 0.25, 0.5, 1, 3, 5], value=5)
+                T["bw_disp"] = d2.select_slider("Sample rate ≥ (Hz)", [5, 10, 30, 50, 100], value=30)
+                d3.write("")
+                T["analog"] = 1 if d3.checkbox("Must measure amplitude (reject binary switches)", value=True) else 0
+        if "Speed" in roles:
+            with lt["Speed"]:
+                s1, s2, _s3 = st.columns(3, gap="large")
+                ppr = s1.select_slider("Pulses per revolution", [1, 2, 4, 8, 16, 32, 60], value=4)
                 T["pulse"] = ppr * spin / 60
-                st.markdown(f'<div class="sf-note">Required pulse rate at {spin} rpm × {ppr} P/R = <b>{T["pulse"]:.0f} Hz</b></div>', unsafe_allow_html=True)
-
-            st.markdown("---\n**Environment, packaging, integration & cost**")
-            T["tmin"], T["tmax"] = st.slider("Operating temperature at sensor location (°C)", -20, 85, (0, 85), 5)
-            T["ip"] = st.select_slider("Ingress protection ≥", [20, 44, 54, 65, 67], value=20, format_func=lambda v: f"IP{v}")
-            T["cost"] = st.select_slider("Unit cost ceiling, sensor only (USD)", [1, 2, 5, 10, 15, 25, 50, 150, 450, 550], value=10)
-            T["lead"] = st.slider("Lead time ≤ (weeks)", 1, 12, 8)
-            T["caltime"] = st.slider("End-of-line calibration time ≤ (s)", 0, 120, 120, 10)
-            interfaces = st.multiselect(
+                s2.markdown(f'<div class="sf-kpi" style="margin-top:6px"><div class="l">Required pulse rate at {spin} rpm × {ppr} P/R</div>'
+                            f'<div class="v">{T["pulse"]:.0f} Hz</div></div>', unsafe_allow_html=True)
+        with lt["env"]:
+            e1, e2, e3 = st.columns(3, gap="large")
+            T["tmin"], T["tmax"] = e1.slider("Operating temperature at sensor (°C)", -20, 85, (0, 85), 5)
+            T["ip"] = e1.select_slider("Ingress protection ≥", [20, 44, 54, 65, 67], value=20, format_func=lambda v: f"IP{v}")
+            T["cost"] = e2.select_slider("Unit cost ceiling, sensor only (USD)", [1, 2, 5, 10, 15, 25, 50, 150, 450, 550], value=10)
+            T["lead"] = e2.slider("Lead time ≤ (weeks)", 1, 12, 8)
+            T["caltime"] = e2.slider("End-of-line calibration time ≤ (s)", 0, 120, 120, 10)
+            interfaces = e3.multiselect(
                 "Accepted interfaces", ["I2C", "SPI", "UART", "Analog", "IEPE", "Digital pulse", "Switch"],
                 default=["I2C", "SPI", "UART", "Analog", "IEPE", "Digital pulse", "Switch"],
             )
-            rails = st.multiselect("Available supply rails (V)", [3.3, 5.0, 12.0, 24.0], default=[3.3, 5.0, 12.0, 24.0])
-
+            rails = e3.multiselect("Available supply rails (V)", [3.3, 5.0, 12.0, 24.0], default=[3.3, 5.0, 12.0, 24.0])
+        with lt["fac"]:
             applicable = [k for k, f in FACTORS.items() if k in T and (f[5] is None or any(r in roles for r in f[5]))]
             labels = {k: FACTORS[k][0] for k in applicable}
             active = st.multiselect(
                 "Factors to apply (your selection criteria)", applicable, default=[k for k in applicable if k not in ("caltime", "noise")],
                 format_func=lambda k: labels[k],
             )
-            with st.expander("Weights by Venn region (for ranking)"):
-                W = {r: st.slider(r, 0, 5, 4 if r in ("Performance", "Integration & cost") else 3) for r in REGIONS}
+            st.markdown('<div class="sf-note" style="margin:6px 0">Ranking weight per Venn region (0 = ignore, 5 = most important)</div>', unsafe_allow_html=True)
+            w_cols = st.columns(3, gap="large")
+            W = {r: w_cols[i % 3].slider(r, 0, 5, 4 if r in ("Performance", "Integration & cost") else 3) for i, r in enumerate(REGIONS)}
 
 # ---------------------------------------------------------------- engine
 def check_sensor(row):
@@ -404,99 +422,116 @@ def commercial(r, units, C, scenario="Base case"):
 # ================================================================ SELECTOR (outputs)
 with tab_sel:
     top_primary = next((d for d in by_role.get(primary, []) if d["status"] != "fail"), None)
-    with right:
-        for role in roles:
+
+    # ---- 3 · shortlist: one column per role
+    st.write("")
+    st.markdown("## Shortlist")
+    st.caption(f"{len(survivors)} of {sum(len(v) for v in by_role.values())} sensors in your selected roles pass. Ranked by weighted score, then price.")
+    for role_col, role in zip(st.columns(len(roles), gap="medium"), roles):
+        with role_col:
             lst = by_role[role]
             passed = [d for d in lst if d["status"] != "fail"]
-            st.markdown(f"**{role}** · {len(passed)} of {len(lst)} pass")
-            for i, d in enumerate(lst[:3] if passed else []):
-                if d["status"] == "fail" and i > 0:
-                    break
-                cls = "sf-rank top" if i == 0 and d["status"] != "fail" else "sf-rank"
-                sc = f'<div class="s">score {d["score"]}/10 · ${d["row"].price_low:g}–{d["row"].price_high:g}</div>' if d["status"] != "fail" else ""
+            st.markdown(f'<div class="sf-sec">{html.escape(role)} <span class="sf-note">· {len(passed)} of {len(lst)} pass</span></div>'
+                        f'<div class="sf-note" style="margin-bottom:8px">{html.escape(ROLES[role])}</div>', unsafe_allow_html=True)
+            for i, d in enumerate(passed[:3]):
+                cls = "sf-rank top" if i == 0 else "sf-rank"
                 st.markdown(
-                    f'<div class="{cls}"><div><div class="r">Rank {i+1}</div><div class="m">{html.escape(d["model"])}</div>'
-                    f'<div class="s">{html.escape(d["type"])}</div></div><div class="sc">{badge(d)}{sc}</div></div>',
+                    f'<div class="{cls}"><div class="r">Rank {i+1}</div><div class="m">{html.escape(d["model"])}</div>'
+                    f'<div class="s">{html.escape(d["type"])}</div>'
+                    f'<div class="sc">{badge(d)}<span class="s">score {d["score"]}/10 · ${d["row"].price_low:g}–{d["row"].price_high:g}</span></div></div>',
                     unsafe_allow_html=True,
                 )
+            if not passed:
+                st.markdown('<div class="sf-rank"><div class="m">No sensor passes</div><div class="s">Relax the limits for this role.</div></div>',
+                            unsafe_allow_html=True)
             rej = [d for d in lst if d["status"] == "fail"]
             if rej:
-                why = "; ".join(f'{d["model"]}: {", ".join(d["fails"][:2])}' for d in rej[:6])
-                more = f" (+{len(rej)-6} more)" if len(rej) > 6 else ""
-                st.markdown(f'<div class="sf-rej">{len(rej)} rejected. {html.escape(why)}{more}</div>', unsafe_allow_html=True)
-            st.write("")
+                items = "".join(f'<li><b>{html.escape(d["model"])}</b>: {html.escape(", ".join(d["fails"][:2]))}</li>' for d in rej)
+                st.markdown(f'<details class="sf-rej"><summary>{len(rej)} rejected</summary><ul>{items}</ul></details>', unsafe_allow_html=True)
 
-        # ---------------------------------------------------- sensor characteristic plots (added)
-        st.markdown("#### Sensor characteristic plots")
-        st.caption("Pick a sensor to see its calibration, noise, statistics and drift plots, simulated from datasheet values.")
-        plot_pool = [d for d in rows if d["id"] in PLOT_PARAMS.index]
-        if plot_pool:
-            plot_mark = {"pass": "✅", "unverified": "🟦", "fail": "✖"}
-            plot_pick = st.selectbox(
-                "Sensor",
-                [d["id"] for d in plot_pool],
-                format_func=lambda i: next(f'{plot_mark[d["status"]]} {d["role"]} · {d["model"]}' for d in plot_pool if d["id"] == i),
-                index=next((k for k, d in enumerate(plot_pool) if top_primary and d["id"] == top_primary["id"]), 0),
-                key="plot_sensor",
-            )
-            prow = PLOT_PARAMS.loc[plot_pick]
-            p_bw = T.get("bw_acc") if str(prow["family"]).startswith("accel") else None
-            p_figs = sensor_plots.all_plots(prow, bw=p_bw)
-            if "X_rpm" in p_figs:
-                p_figs["X_rpm"] = sensor_plots.plot_encoder_rpm(prow, spin_rpm=spin)
-            st.markdown(
-                f'<div class="sf-note">Data status: <b>{html.escape(str(prow["status"]))}</b> · Source: {html.escape(str(prow["source_doc"]))}</div>',
-                unsafe_allow_html=True,
-            )
-            if p_bw:
-                st.markdown(f'<div class="sf-note">Noise figures use your bandwidth target of {p_bw} Hz.</div>', unsafe_allow_html=True)
-            p_names = list(p_figs)
-            for p_tab, p_name in zip(st.tabs([PLOT_LABELS.get(n, n) for n in p_names]), p_names):
-                with p_tab:
+    # ---- 4 · sensor deep-dive (full width)
+    st.write("")
+    st.markdown("## Sensor deep-dive")
+    st.caption("Pick any sensor to see its characteristic plots (simulated from datasheet values) and its dynamic model.")
+    plot_pool = [d for d in rows if d["id"] in PLOT_PARAMS.index]
+    if not plot_pool:
+        st.caption("Select a sensor role to see plots.")
+    else:
+        plot_mark = {"pass": "✅", "unverified": "🟦", "fail": "✖"}
+        pk1, pk2 = st.columns([1, 1.6], gap="large")
+        plot_pick = pk1.selectbox(
+            "Sensor",
+            [d["id"] for d in plot_pool],
+            format_func=lambda i: next(f'{plot_mark[d["status"]]} {d["role"]} · {d["model"]}' for d in plot_pool if d["id"] == i),
+            index=next((k for k, d in enumerate(plot_pool) if top_primary and d["id"] == top_primary["id"]), 0),
+            key="plot_sensor",
+        )
+        prow = PLOT_PARAMS.loc[plot_pick]
+        p_bw = T.get("bw_acc") if str(prow["family"]).startswith("accel") else None
+        p_note = f"<br>Noise figures use your bandwidth target of {p_bw} Hz." if p_bw else ""
+        pk2.markdown(
+            f'<div class="sf-card" style="padding:12px 16px"><div class="sf-note">Data status: <b>{html.escape(str(prow["status"]))}</b> · '
+            f'Source: {html.escape(str(prow["source_doc"]))}{p_note}</div><div class="s" style="margin-top:6px;font-size:.85rem;color:{MAUVE}">'
+            f'{html.escape(str(prow["notes"]))}</div></div>',
+            unsafe_allow_html=True,
+        )
+
+        p_figs = sensor_plots.all_plots(prow, bw=p_bw)
+        if "X_rpm" in p_figs:
+            p_figs["X_rpm"] = sensor_plots.plot_encoder_rpm(prow, spin_rpm=spin)
+        st.markdown('<div class="sf-sec" style="margin-top:18px">Characteristic plots</div>', unsafe_allow_html=True)
+        p_names = list(p_figs)
+        for start in range(0, len(p_names), 2):
+            pair = p_names[start:start + 2]
+            for p_col, p_name in zip(st.columns(2 if len(p_names) > 1 else 1, gap="medium"), pair):
+                with p_col.container(border=True):
                     p_fig = p_figs[p_name]
                     p_fig.update_layout(font=dict(family="Inter", color=INK), paper_bgcolor="#FFFFFF")
+                    if p_name == "A_kpis":
+                        p_fig.update_layout(height=250)
                     st.plotly_chart(p_fig, width="stretch", key=f"plot_{plot_pick}_{p_name}")
-            with st.expander("Datasheet notes for this sensor"):
-                st.write(str(prow["notes"]))
 
-            # ------------------------------------------------ dynamic model: mass-spring-damper (added)
-            st.markdown("#### Dynamic model · mass–spring–damper")
-            if plot_pick in DYN.index:
-                dr = DYN.loc[plot_pick]
-                d_type, d_name = str(dr["model_type"]), str(dr["model"])
-                d_num = sensor_model.num
-                if d_type == "inertial":
-                    st.caption("The sensor is modelled as a seismic mass on a spring with a damper. Defaults come from the datasheet "
-                               "where it gives a value; otherwise they are derived or class-typical assumptions, labelled below. Edit any input.")
-                    with st.expander("Model inputs", expanded=True):
-                        dc1, dc2 = st.columns(2)
-                        d_fn = dc1.number_input("Resonant frequency fₙ (Hz)", 0.0, 500000.0, float(d_num(dr["fn_hz"]) or 0.0), 100.0,
-                                                key=f"dyn_fn_{plot_pick}")
-                        dc1.caption(f'Source: {dr["fn_src"]}')
-                        d_z0 = d_num(dr["zeta"]) or 0.05
-                        d_dmode = dc2.radio("Damping given as", ["Damping ratio ζ", "Quality factor Q"], horizontal=True, key=f"dyn_dm_{plot_pick}")
-                        if d_dmode.startswith("Damping"):
-                            d_zeta = dc2.number_input("ζ", 0.001, 5.0, float(d_z0), 0.01, format="%.3f", key=f"dyn_z_{plot_pick}")
-                        else:
-                            d_q = dc2.number_input("Q", 0.1, 500.0, float(round(1 / (2 * d_z0), 2)), 1.0, key=f"dyn_q_{plot_pick}")
-                            d_zeta = 1 / (2 * d_q)
-                            dc2.caption(f"ζ = 1/(2Q) = {d_zeta:.4f}")
-                        dc2.caption(f'Source: {dr["zeta_src"]}')
-                        d_mopts = ["Die geometry × density", "Enter mass"] if dr["mass_mode"] == "geometry" else ["Enter mass", "Die geometry × density"]
-                        d_mmode = st.radio("Proof (seismic) mass from", d_mopts, horizontal=True, key=f"dyn_mm_{plot_pick}")
-                        if d_mmode.startswith("Die"):
-                            g1, g2, g3, g4 = st.columns(4)
-                            d_L = g1.number_input("Length (µm)", 1.0, 20000.0, float(d_num(dr["geom_L_um"]) or 500.0), 10.0, key=f"dyn_L_{plot_pick}")
-                            d_W = g2.number_input("Width (µm)", 1.0, 20000.0, float(d_num(dr["geom_W_um"]) or 500.0), 10.0, key=f"dyn_W_{plot_pick}")
-                            d_t = g3.number_input("Thickness (µm)", 0.1, 5000.0, float(d_num(dr["geom_t_um"]) or 20.0), 1.0, key=f"dyn_t_{plot_pick}")
-                            d_rho = g4.number_input("Density (kg/m³)", 100.0, 20000.0, float(d_num(dr["density_kgm3"]) or 2330.0), 10.0, key=f"dyn_rho_{plot_pick}")
-                            d_m = sensor_model.mass_from_geometry(d_L, d_W, d_t, d_rho)
-                            st.caption(f"m = L·W·t·ρ = {d_m*1e9:,.3g} µg. Source: {dr['mass_src']} (silicon / polysilicon ρ = 2330 kg/m³).")
-                        else:
-                            d_mg = st.number_input("Mass (g)", 0.0, 1000.0, float((d_num(dr["mass_kg"]) or 0.0) * 1000), 0.1, format="%.4f",
-                                                   key=f"dyn_mass_{plot_pick}")
-                            d_m = d_mg / 1000 if d_mg > 0 else None
-                            st.caption(f"Source: {dr['mass_src']}")
+        # ------------------------------------------------ dynamic model: mass-spring-damper
+        st.markdown('<div class="sf-sec" style="margin-top:18px">Dynamic model · mass–spring–damper</div>', unsafe_allow_html=True)
+        if plot_pick in DYN.index:
+            dr = DYN.loc[plot_pick]
+            d_type, d_name = str(dr["model_type"]), str(dr["model"])
+            d_num = sensor_model.num
+            if d_type == "inertial":
+                st.caption("The sensor is modelled as a seismic mass on a spring with a damper. Defaults come from the datasheet "
+                           "where it gives a value; otherwise they are derived or class-typical assumptions, labelled below. Edit any input.")
+                in_col, out_col = st.columns([1, 1.25], gap="large")
+                with in_col.container(border=True):
+                    st.markdown("**Model inputs**")
+                    dc1, dc2 = st.columns(2)
+                    d_fn = dc1.number_input("Resonant frequency fₙ (Hz)", 0.0, 500000.0, float(d_num(dr["fn_hz"]) or 0.0), 100.0,
+                                            key=f"dyn_fn_{plot_pick}")
+                    d_z0 = d_num(dr["zeta"]) or 0.05
+                    d_dmode = dc2.radio("Damping given as", ["ζ", "Q"], horizontal=True, key=f"dyn_dm_{plot_pick}")
+                    if d_dmode == "ζ":
+                        d_zeta = dc2.number_input("Damping ratio ζ", 0.001, 5.0, float(d_z0), 0.01, format="%.3f", key=f"dyn_z_{plot_pick}")
+                    else:
+                        d_q = dc2.number_input("Quality factor Q", 0.1, 500.0, float(round(1 / (2 * d_z0), 2)), 1.0, key=f"dyn_q_{plot_pick}")
+                        d_zeta = 1 / (2 * d_q)
+                    st.markdown(f'<div class="sf-note"><b>fₙ:</b> {html.escape(str(dr["fn_src"]))}<br><b>ζ:</b> {html.escape(str(dr["zeta_src"]))}'
+                                f'{"" if d_dmode == "ζ" else f" (ζ = 1/(2Q) = {d_zeta:.4f})"}</div>', unsafe_allow_html=True)
+                    d_mopts = ["Die geometry × density", "Enter mass"] if dr["mass_mode"] == "geometry" else ["Enter mass", "Die geometry × density"]
+                    d_mmode = st.radio("Proof (seismic) mass from", d_mopts, horizontal=True, key=f"dyn_mm_{plot_pick}")
+                    if d_mmode.startswith("Die"):
+                        g1, g2 = st.columns(2)
+                        d_L = g1.number_input("Length (µm)", 1.0, 20000.0, float(d_num(dr["geom_L_um"]) or 500.0), 10.0, key=f"dyn_L_{plot_pick}")
+                        d_W = g2.number_input("Width (µm)", 1.0, 20000.0, float(d_num(dr["geom_W_um"]) or 500.0), 10.0, key=f"dyn_W_{plot_pick}")
+                        d_t = g1.number_input("Thickness (µm)", 0.1, 5000.0, float(d_num(dr["geom_t_um"]) or 20.0), 1.0, key=f"dyn_t_{plot_pick}")
+                        d_rho = g2.number_input("Density (kg/m³)", 100.0, 20000.0, float(d_num(dr["density_kgm3"]) or 2330.0), 10.0, key=f"dyn_rho_{plot_pick}")
+                        d_m = sensor_model.mass_from_geometry(d_L, d_W, d_t, d_rho)
+                        st.markdown(f'<div class="sf-note">m = L·W·t·ρ = <b>{d_m*1e9:,.3g} µg</b> · {html.escape(str(dr["mass_src"]))} '
+                                    f'(silicon / polysilicon ρ = 2330 kg/m³)</div>', unsafe_allow_html=True)
+                    else:
+                        d_mg = st.number_input("Mass (g)", 0.0, 1000.0, float((d_num(dr["mass_kg"]) or 0.0) * 1000), 0.1, format="%.4f",
+                                               key=f"dyn_mass_{plot_pick}")
+                        d_m = d_mg / 1000 if d_mg > 0 else None
+                        st.markdown(f'<div class="sf-note">{html.escape(str(dr["mass_src"]))}</div>', unsafe_allow_html=True)
+                with out_col:
                     if d_fn <= 0:
                         st.info(f"No resonant frequency available: {dr['notes']}.")
                     else:
@@ -504,59 +539,60 @@ with tab_sel:
                         P = sensor_model.derive(d_fn, d_zeta, d_m, d_fs)
                         d_bw = d_num(dr["bw_hz"])
                         d_rb = sensor_model.r_plus3db(d_zeta)
-                        if d_bw and d_rb:
-                            d_fmin = d_bw / d_rb
-                            if d_fn < d_fmin:
-                                st.warning(f"fₙ = {d_fn:,.0f} Hz is below {d_fmin:,.0f} Hz, the lowest value consistent with the datasheet "
-                                           f"band of {d_bw:,.0f} Hz at ζ = {d_zeta:g}. The response would peak inside the stated band.")
+                        if d_bw and d_rb and d_fn < d_bw / d_rb:
+                            st.warning(f"fₙ = {d_fn:,.0f} Hz is below {d_bw / d_rb:,.0f} Hz, the lowest value consistent with the datasheet "
+                                       f"band of {d_bw:,.0f} Hz at ζ = {d_zeta:g}. The response would peak inside the stated band.")
                         d_tab = [
                             ("Natural frequency ωₙ = 2πfₙ", f"{P['wn']:,.0f} rad/s", "from fₙ"),
                             ("Damping ratio ζ / Q", f"{P['zeta']:.4g} / {P['Q']:.3g}", "ζ = 1/(2Q)"),
-                            ("Proof mass m", f"{d_m*1e9:,.4g} µg" if d_m and d_m < 1e-4 else (f"{d_m*1e3:,.4g} g" if d_m else "n/s"), str(dr["mass_src"])),
+                            ("Proof mass m", f"{d_m*1e9:,.4g} µg" if d_m and d_m < 1e-4 else (f"{d_m*1e3:,.4g} g" if d_m else "n/s"), "see inputs"),
                             ("Stiffness k = m·ωₙ²", f"{P['k']:,.4g} N/m" if "k" in P else "needs m", "derived"),
-                            ("Damping coefficient c = 2ζ√(mk) = 2ζmωₙ", f"{P['c']:,.4g} N·s/m" if "c" in P else "needs m", "derived"),
-                            ("Deflection per g = g/ωₙ²", f"{P['static_um_per_g']*1e3:,.4g} nm/g", "derived (independent of m)"),
+                            ("Damping coeff. c = 2ζ√(mk) = 2ζmωₙ", f"{P['c']:,.4g} N·s/m" if "c" in P else "needs m", "derived"),
+                            ("Deflection per g = g/ωₙ²", f"{P['static_um_per_g']*1e3:,.4g} nm/g", "derived, no m needed"),
                             ("Resonance peak", f"{P['peak_db']:.1f} dB", "derived"),
                             ("Step overshoot / 2 % settling", f"{P['overshoot_pct']:.1f} % / {P['t_settle_ms']:.3g} ms", "derived"),
-                            ("Amplitude error at 20 Hz / 100 Hz", f"{P['err_20_pct']:+.4f} % / {P['err_100_pct']:+.4f} %", "derived"),
-                            ("Phase at 20 Hz / 100 Hz", f"{P['phase_20_deg']:.4f}° / {P['phase_100_deg']:.4f}°", "derived"),
+                            ("Amplitude error at 20 / 100 Hz", f"{P['err_20_pct']:+.4f} % / {P['err_100_pct']:+.4f} %", "derived"),
+                            ("Phase at 20 / 100 Hz", f"{P['phase_20_deg']:.4f}° / {P['phase_100_deg']:.4f}°", "derived"),
                         ]
-                        st.dataframe(pd.DataFrame(d_tab, columns=["Parameter", "Value", "Basis"]), hide_index=True, width="stretch")
-                        d_figs = {
-                            "Frequency response": sensor_model.fig_bode(d_fn, d_zeta, d_name, d_bw),
-                            "Washer-band error": sensor_model.fig_band_error(d_fn, d_zeta, d_name),
-                            "Step response": sensor_model.fig_step(d_fn, d_zeta, d_name),
-                            "Proof-mass deflection": sensor_model.fig_deflection(d_fn, d_name, d_fs or 16),
-                        }
-                        for d_t_, d_k in zip(st.tabs(list(d_figs)), d_figs):
-                            with d_t_:
-                                st.plotly_chart(d_figs[d_k], width="stretch", key=f"dyn_{plot_pick}_{d_k}")
+                        st.dataframe(pd.DataFrame(d_tab, columns=["Parameter", "Value", "Basis"]), hide_index=True, width="stretch", height=390)
                         st.caption("The normalised response depends only on fₙ and ζ; the mass only sets k and c.")
-                    with st.expander("Equations used"):
-                        st.latex(r"\omega_n = 2\pi f_n \qquad \zeta = \frac{1}{2Q}")
-                        st.latex(r"k = m\,\omega_n^2 \qquad c = 2\zeta\sqrt{mk} = 2\zeta m\,\omega_n")
-                        st.latex(r"\frac{x_{rel}}{a_{base}} = \frac{1}{\omega_n^2}\cdot\frac{1}{1 - r^2 + j\,2\zeta r},\quad r = \frac{f}{f_n}")
-                        st.latex(r"m = L\,W\,t\,\rho \quad\text{(die-geometry estimate)}\qquad k = \frac{F_{max}}{\Delta x_{max}}\ \text{(load cells; not used here)}")
-                elif d_type == "electrical2":
-                    st.caption(f"{dr['notes']}. Modelled as a second-order low-pass: fₙ = {d_num(dr['fn_hz']):g} Hz, ζ = {d_num(dr['zeta']):g} "
-                               f"({dr['zeta_src']}). There is no moving mass on a spring, so m, k and c do not apply.")
-                    for d_t_, (d_k, d_f) in zip(st.tabs(["Frequency response", "Washer-band error", "Step response"]), [
-                        ("bode", sensor_model.fig_bode(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name, None)),
-                        ("err", sensor_model.fig_band_error(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name)),
-                        ("step", sensor_model.fig_step(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name)),
-                    ]):
-                        with d_t_:
-                            st.plotly_chart(d_f, width="stretch", key=f"dyn_{plot_pick}_{d_k}")
-                elif d_type == "sampled":
-                    d_T = 1 / d_num(dr["bw_hz"])
-                    st.caption(f"{dr['notes']}. Source: {dr['bw_src']}. Mass, stiffness and damping do not apply.")
-                    st.plotly_chart(sensor_model.fig_sampled(d_T, d_name), width="stretch", key=f"dyn_{plot_pick}_samp")
-                else:
-                    st.info(f"{dr['notes']}. A mass–spring–damper model does not apply to this sensor.")
-        else:
-            st.caption("Select a sensor role to see plots.")
-        st.write("")
-        st.info("Open the **2 · Report** tab for the comparison, commercial study and recommendation.", icon="📄")
+                if d_fn > 0:
+                    d_figs = {
+                        "bode": sensor_model.fig_bode(d_fn, d_zeta, d_name, d_bw),
+                        "err": sensor_model.fig_band_error(d_fn, d_zeta, d_name),
+                        "step": sensor_model.fig_step(d_fn, d_zeta, d_name),
+                        "defl": sensor_model.fig_deflection(d_fn, d_name, d_fs or 16),
+                    }
+                    d_keys = list(d_figs)
+                    for start in range(0, 4, 2):
+                        for d_col, d_k in zip(st.columns(2, gap="medium"), d_keys[start:start + 2]):
+                            with d_col.container(border=True):
+                                st.plotly_chart(d_figs[d_k], width="stretch", key=f"dyn_{plot_pick}_{d_k}")
+                with st.expander("Equations used"):
+                    st.latex(r"\omega_n = 2\pi f_n \qquad \zeta = \frac{1}{2Q}")
+                    st.latex(r"k = m\,\omega_n^2 \qquad c = 2\zeta\sqrt{mk} = 2\zeta m\,\omega_n")
+                    st.latex(r"\frac{x_{rel}}{a_{base}} = \frac{1}{\omega_n^2}\cdot\frac{1}{1 - r^2 + j\,2\zeta r},\quad r = \frac{f}{f_n}")
+                    st.latex(r"m = L\,W\,t\,\rho \quad\text{(die-geometry estimate)}\qquad k = \frac{F_{max}}{\Delta x_{max}}\ \text{(load cells; not used here)}")
+            elif d_type == "electrical2":
+                st.caption(f"{dr['notes']}. Modelled as a second-order low-pass: fₙ = {d_num(dr['fn_hz']):g} Hz, ζ = {d_num(dr['zeta']):g} "
+                           f"({dr['zeta_src']}). There is no moving mass on a spring, so m, k and c do not apply.")
+                e_figs = [("bode", sensor_model.fig_bode(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name, None)),
+                          ("err", sensor_model.fig_band_error(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name)),
+                          ("step", sensor_model.fig_step(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name))]
+                for start in range(0, 3, 2):
+                    for e_col, (e_k, e_f) in zip(st.columns(2, gap="medium"), e_figs[start:start + 2]):
+                        with e_col.container(border=True):
+                            st.plotly_chart(e_f, width="stretch", key=f"dyn_{plot_pick}_{e_k}")
+            elif d_type == "sampled":
+                st.caption(f"{dr['notes']}. Source: {dr['bw_src']}. Mass, stiffness and damping do not apply.")
+                s_col, _ = st.columns(2, gap="medium")
+                with s_col.container(border=True):
+                    st.plotly_chart(sensor_model.fig_sampled(1 / d_num(dr["bw_hz"]), d_name), width="stretch", key=f"dyn_{plot_pick}_samp")
+            else:
+                st.info(f"{dr['notes']}. A mass–spring–damper model does not apply to this sensor.")
+
+    st.write("")
+    st.info("Open the **2 · Report** tab for the comparison, commercial study and recommendation.", icon="📄")
 
     with hero_slot.container():
         five = "—"
