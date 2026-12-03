@@ -14,6 +14,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import sensor_plots
+import sensor_model
 
 # ---------------------------------------------------------------- palette
 SLATE = "#404E4D"   # dark slate green  - headings, dark panels
@@ -103,6 +104,7 @@ def load_plot_params():
 
 
 PLOT_PARAMS = load_plot_params()
+DYN = sensor_model.load_dynamics(DATA / "sensor_dynamics.csv")  # dynamic-model defaults (added)
 PLOT_LABELS = {
     "A_kpis": "KPIs", "B_calibration": "Calibration", "C_residuals": "Residuals", "D_sd": "SD per level",
     "E_stats": "Statistics", "F_temp": "Temperature drift", "X_freq": "Frequency response",
@@ -456,6 +458,101 @@ with tab_sel:
                     st.plotly_chart(p_fig, width="stretch", key=f"plot_{plot_pick}_{p_name}")
             with st.expander("Datasheet notes for this sensor"):
                 st.write(str(prow["notes"]))
+
+            # ------------------------------------------------ dynamic model: mass-spring-damper (added)
+            st.markdown("#### Dynamic model · mass–spring–damper")
+            if plot_pick in DYN.index:
+                dr = DYN.loc[plot_pick]
+                d_type, d_name = str(dr["model_type"]), str(dr["model"])
+                d_num = sensor_model.num
+                if d_type == "inertial":
+                    st.caption("The sensor is modelled as a seismic mass on a spring with a damper. Defaults come from the datasheet "
+                               "where it gives a value; otherwise they are derived or class-typical assumptions, labelled below. Edit any input.")
+                    with st.expander("Model inputs", expanded=True):
+                        dc1, dc2 = st.columns(2)
+                        d_fn = dc1.number_input("Resonant frequency fₙ (Hz)", 0.0, 500000.0, float(d_num(dr["fn_hz"]) or 0.0), 100.0,
+                                                key=f"dyn_fn_{plot_pick}")
+                        dc1.caption(f'Source: {dr["fn_src"]}')
+                        d_z0 = d_num(dr["zeta"]) or 0.05
+                        d_dmode = dc2.radio("Damping given as", ["Damping ratio ζ", "Quality factor Q"], horizontal=True, key=f"dyn_dm_{plot_pick}")
+                        if d_dmode.startswith("Damping"):
+                            d_zeta = dc2.number_input("ζ", 0.001, 5.0, float(d_z0), 0.01, format="%.3f", key=f"dyn_z_{plot_pick}")
+                        else:
+                            d_q = dc2.number_input("Q", 0.1, 500.0, float(round(1 / (2 * d_z0), 2)), 1.0, key=f"dyn_q_{plot_pick}")
+                            d_zeta = 1 / (2 * d_q)
+                            dc2.caption(f"ζ = 1/(2Q) = {d_zeta:.4f}")
+                        dc2.caption(f'Source: {dr["zeta_src"]}')
+                        d_mopts = ["Die geometry × density", "Enter mass"] if dr["mass_mode"] == "geometry" else ["Enter mass", "Die geometry × density"]
+                        d_mmode = st.radio("Proof (seismic) mass from", d_mopts, horizontal=True, key=f"dyn_mm_{plot_pick}")
+                        if d_mmode.startswith("Die"):
+                            g1, g2, g3, g4 = st.columns(4)
+                            d_L = g1.number_input("Length (µm)", 1.0, 20000.0, float(d_num(dr["geom_L_um"]) or 500.0), 10.0, key=f"dyn_L_{plot_pick}")
+                            d_W = g2.number_input("Width (µm)", 1.0, 20000.0, float(d_num(dr["geom_W_um"]) or 500.0), 10.0, key=f"dyn_W_{plot_pick}")
+                            d_t = g3.number_input("Thickness (µm)", 0.1, 5000.0, float(d_num(dr["geom_t_um"]) or 20.0), 1.0, key=f"dyn_t_{plot_pick}")
+                            d_rho = g4.number_input("Density (kg/m³)", 100.0, 20000.0, float(d_num(dr["density_kgm3"]) or 2330.0), 10.0, key=f"dyn_rho_{plot_pick}")
+                            d_m = sensor_model.mass_from_geometry(d_L, d_W, d_t, d_rho)
+                            st.caption(f"m = L·W·t·ρ = {d_m*1e9:,.3g} µg. Source: {dr['mass_src']} (silicon / polysilicon ρ = 2330 kg/m³).")
+                        else:
+                            d_mg = st.number_input("Mass (g)", 0.0, 1000.0, float((d_num(dr["mass_kg"]) or 0.0) * 1000), 0.1, format="%.4f",
+                                                   key=f"dyn_mass_{plot_pick}")
+                            d_m = d_mg / 1000 if d_mg > 0 else None
+                            st.caption(f"Source: {dr['mass_src']}")
+                    if d_fn <= 0:
+                        st.info(f"No resonant frequency available: {dr['notes']}.")
+                    else:
+                        d_fs = d_num(dr["fs_g"])
+                        P = sensor_model.derive(d_fn, d_zeta, d_m, d_fs)
+                        d_bw = d_num(dr["bw_hz"])
+                        d_rb = sensor_model.r_plus3db(d_zeta)
+                        if d_bw and d_rb:
+                            d_fmin = d_bw / d_rb
+                            if d_fn < d_fmin:
+                                st.warning(f"fₙ = {d_fn:,.0f} Hz is below {d_fmin:,.0f} Hz, the lowest value consistent with the datasheet "
+                                           f"band of {d_bw:,.0f} Hz at ζ = {d_zeta:g}. The response would peak inside the stated band.")
+                        d_tab = [
+                            ("Natural frequency ωₙ = 2πfₙ", f"{P['wn']:,.0f} rad/s", "from fₙ"),
+                            ("Damping ratio ζ / Q", f"{P['zeta']:.4g} / {P['Q']:.3g}", "ζ = 1/(2Q)"),
+                            ("Proof mass m", f"{d_m*1e9:,.4g} µg" if d_m and d_m < 1e-4 else (f"{d_m*1e3:,.4g} g" if d_m else "n/s"), str(dr["mass_src"])),
+                            ("Stiffness k = m·ωₙ²", f"{P['k']:,.4g} N/m" if "k" in P else "needs m", "derived"),
+                            ("Damping coefficient c = 2ζ√(mk) = 2ζmωₙ", f"{P['c']:,.4g} N·s/m" if "c" in P else "needs m", "derived"),
+                            ("Deflection per g = g/ωₙ²", f"{P['static_um_per_g']*1e3:,.4g} nm/g", "derived (independent of m)"),
+                            ("Resonance peak", f"{P['peak_db']:.1f} dB", "derived"),
+                            ("Step overshoot / 2 % settling", f"{P['overshoot_pct']:.1f} % / {P['t_settle_ms']:.3g} ms", "derived"),
+                            ("Amplitude error at 20 Hz / 100 Hz", f"{P['err_20_pct']:+.4f} % / {P['err_100_pct']:+.4f} %", "derived"),
+                            ("Phase at 20 Hz / 100 Hz", f"{P['phase_20_deg']:.4f}° / {P['phase_100_deg']:.4f}°", "derived"),
+                        ]
+                        st.dataframe(pd.DataFrame(d_tab, columns=["Parameter", "Value", "Basis"]), hide_index=True, width="stretch")
+                        d_figs = {
+                            "Frequency response": sensor_model.fig_bode(d_fn, d_zeta, d_name, d_bw),
+                            "Washer-band error": sensor_model.fig_band_error(d_fn, d_zeta, d_name),
+                            "Step response": sensor_model.fig_step(d_fn, d_zeta, d_name),
+                            "Proof-mass deflection": sensor_model.fig_deflection(d_fn, d_name, d_fs or 16),
+                        }
+                        for d_t_, d_k in zip(st.tabs(list(d_figs)), d_figs):
+                            with d_t_:
+                                st.plotly_chart(d_figs[d_k], width="stretch", key=f"dyn_{plot_pick}_{d_k}")
+                        st.caption("The normalised response depends only on fₙ and ζ; the mass only sets k and c.")
+                    with st.expander("Equations used"):
+                        st.latex(r"\omega_n = 2\pi f_n \qquad \zeta = \frac{1}{2Q}")
+                        st.latex(r"k = m\,\omega_n^2 \qquad c = 2\zeta\sqrt{mk} = 2\zeta m\,\omega_n")
+                        st.latex(r"\frac{x_{rel}}{a_{base}} = \frac{1}{\omega_n^2}\cdot\frac{1}{1 - r^2 + j\,2\zeta r},\quad r = \frac{f}{f_n}")
+                        st.latex(r"m = L\,W\,t\,\rho \quad\text{(die-geometry estimate)}\qquad k = \frac{F_{max}}{\Delta x_{max}}\ \text{(load cells; not used here)}")
+                elif d_type == "electrical2":
+                    st.caption(f"{dr['notes']}. Modelled as a second-order low-pass: fₙ = {d_num(dr['fn_hz']):g} Hz, ζ = {d_num(dr['zeta']):g} "
+                               f"({dr['zeta_src']}). There is no moving mass on a spring, so m, k and c do not apply.")
+                    for d_t_, (d_k, d_f) in zip(st.tabs(["Frequency response", "Washer-band error", "Step response"]), [
+                        ("bode", sensor_model.fig_bode(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name, None)),
+                        ("err", sensor_model.fig_band_error(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name)),
+                        ("step", sensor_model.fig_step(d_num(dr["fn_hz"]), d_num(dr["zeta"]), d_name)),
+                    ]):
+                        with d_t_:
+                            st.plotly_chart(d_f, width="stretch", key=f"dyn_{plot_pick}_{d_k}")
+                elif d_type == "sampled":
+                    d_T = 1 / d_num(dr["bw_hz"])
+                    st.caption(f"{dr['notes']}. Source: {dr['bw_src']}. Mass, stiffness and damping do not apply.")
+                    st.plotly_chart(sensor_model.fig_sampled(d_T, d_name), width="stretch", key=f"dyn_{plot_pick}_samp")
+                else:
+                    st.info(f"{dr['notes']}. A mass–spring–damper model does not apply to this sensor.")
         else:
             st.caption("Select a sensor role to see plots.")
         st.write("")
